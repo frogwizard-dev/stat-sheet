@@ -216,7 +216,7 @@ local function Taken()
         local entry = held.entry
         if active == held.entryID and rank > (found[entry] and found[entry].rank or 0) then
             local maxRanks = Number(node.maxRanks)
-        local shares = Shares(entry, active, rank, maxRanks)
+            local shares = Shares(entry, active, rank, maxRanks)
             local last = previous[entry]
             if shares then
                 found[entry] = { rank = rank, maxRanks = maxRanks, shares = shares }
@@ -238,11 +238,7 @@ end
 -- If you have an aura: true, false, or nil when the game would keep it secret (a secret aura
 -- reads as missing, so it has to be asked first).
 local function HasAura(spellID)
-    local Hidden = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
-    if Hidden then
-        local ok, hidden = pcall(Hidden, spellID)
-        if ok and (issecret(hidden) or hidden == true) then return nil end
-    end
+    if FrogLib.AuraHidden(spellID) then return nil end
     local Lookup = C_UnitAuras and C_UnitAuras.GetPlayerAuraBySpellID
     if not Lookup then return false end
     local ok, aura = pcall(Lookup, spellID)
@@ -425,9 +421,10 @@ function Talents.HitTalents(kind)
         if kind == "melee" then position = entry.meleeHit else position = entry.spellHit or entry.hitAll end
         local hit = Share(state.shares, position)
         if position and hit > 0 then
-            list[#list + 1] = { name = Text(Ask(C_Spell and C_Spell.GetSpellName, entry.spell)) or tostring(entry.spell),
-                rank = state.rank, maxRanks = state.maxRanks, hit = hit, school = kind == "spell" and entry.school or nil,
-                added = kind == "spell" and entry.spellHit ~= nil, offHand = entry.offHand }
+            local name = Text(Ask(C_Spell and C_Spell.GetSpellName, entry.spell)) or tostring(entry.spell)
+            list[#list + 1] = { name = name, rank = state.rank, maxRanks = state.maxRanks, hit = hit,
+                school = kind == "spell" and entry.school or nil, added = kind == "spell" and entry.spellHit ~= nil,
+                offHand = entry.offHand }
         end
     end
     table.sort(list, function(first, second) return first.name < second.name end)

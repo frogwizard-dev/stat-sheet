@@ -74,7 +74,7 @@ local SECTION_LABELS = {
     { "defense", "Defense: armor, defense skill, dodge, resistances (Defense)" },
     { "tanking", "Tanking a raid boss: threat, crushing blows, crits, block value (Defense)" },
     { "armorLevels", "Armor by enemy level (Defense)" },
-    { "measured", "Measured in your fights: what enemies' swings really did (Defense)" },
+    { "measured", "Measured in your fights: what enemies' swings did (Defense)" },
     { "weakest", "Weakest pieces: where to look for an upgrade (Gear)" },
     { "supplies", "Ammo, weapon buffs & enchants (Gear)" },
     { "professions", "Professions (Gear)" },

@@ -108,10 +108,10 @@ local damageTile = {
             Line(tooltip, "Bonus damage on your spells, with your bonus healing under it when that's higher. "
                 .. "Switch to Melee to see your real DPS.")
         elseif Ranged() then
-            Line(tooltip, "What your ranged auto-attacks really do to an enemy of your level, after misses "
+            Line(tooltip, "What your ranged auto-attacks do to an enemy of your level, after misses "
                 .. "and crits. The Offense tab shows the split.")
         else
-            Line(tooltip, "What your auto-attacks really do to an enemy of your level, after misses, dodges, "
+            Line(tooltip, "What your auto-attacks do to an enemy of your level, after misses, dodges, "
                 .. "glancing blows and crits. The Offense tab shows the split.")
         end
     end,
@@ -459,12 +459,8 @@ local DEFENSIVE_STANCE, RIGHTEOUS_FURY = 71, { 25780, 407627, 407628 }
 -- If you have Righteous Fury. The game hides auras in combat, and a hidden one reads as missing, so
 -- that's asked first: then this can't tell (raises), and Auto keeps its last answer.
 local function HasFury()
-    local Hidden = C_Secrets and C_Secrets.ShouldSpellAuraBeSecret
     for _, spellID in ipairs(RIGHTEOUS_FURY) do
-        if Hidden then
-            local ok, hidden = pcall(Hidden, spellID)
-            if ok and (FrogLib.issecret(hidden) or hidden == true) then error("unreadable", 0) end
-        end
+        if FrogLib.AuraHidden(spellID) then error("unreadable", 0) end
         if HasBuff(spellID) then return true end
     end
     return false
@@ -622,8 +618,8 @@ end, tip = function(tooltip)
     end
     local talentHit, school = Stats.TalentSpellHit()
     if talentHit > 0 then
-        Line(tooltip, string.format("|cff8c8c8cFor %s spells, with your talents' +%s hit. Other schools are resisted that much more.|r",
-            school, Percent(talentHit)))
+        Line(tooltip, ("|cff8c8c8cFor %s spells, with your talents' +%s hit. Other schools are resisted that "
+            .. "much more.|r"):format(school, Percent(talentHit)))
     end
     Line(tooltip, " ")
     Stats.HitTip(tooltip, "spell", FrogLib.Tank.SpellHit(), "Your spell hit, piece by piece:")
@@ -953,7 +949,7 @@ local measured = {
             if summary.count < 10 then return false end
             return Number(summary.count), false, "this session, physical only (the last 300)"
         end, tip = function(tooltip)
-            Line(tooltip, "What really happened when enemies swung at you, from the game's own combat feedback, "
+            Line(tooltip, "What happened when enemies swung at you, from the game's own combat feedback, "
                 .. "rather than worked out. Abilities that deal physical damage count too.")
             local summary = ns.Incoming:Summary()
             if summary.unsized > 0 and not summary.averageHit then

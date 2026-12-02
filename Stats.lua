@@ -498,9 +498,14 @@ local function SchoolName(id)
     end
 end
 
+-- "Shadow Focus 5/5" (the name alone when the ranks can't be read).
+local function RankedName(talent)
+    return talent.maxRanks and string.format("%s %d/%d", talent.name, talent.rank, talent.maxRanks) or talent.name
+end
+
 -- A hit talent as the tooltips name it: "Shadow Focus 5/5, Shadow only".
 local function TalentLabel(talent)
-    local text = talent.maxRanks and string.format("%s %d/%d", talent.name, talent.rank, talent.maxRanks) or talent.name
+    local text = RankedName(talent)
     if talent.school then text = text .. ", " .. (SchoolName(talent.school) or "one school") .. " only" end
     if talent.offHand then text = text .. ", off hand only" end
     return text
@@ -531,7 +536,9 @@ function HitTip(tooltip, kind, total, title)
     end
     Line(tooltip, "The game's number", "+" .. Percent(total))
     for _, talent in ipairs(talents) do
-        if talent.added then Line(tooltip, GREEN .. TalentLabel(talent) .. ", added|r", GREEN .. "+" .. Percent(talent.hit) .. "|r") end
+        if talent.added then
+            Line(tooltip, GREEN .. TalentLabel(talent) .. ", added|r", GREEN .. "+" .. Percent(talent.hit) .. "|r")
+        end
     end
     for _, school in ipairs(SCHOOLS) do
         if bySchool[school[1]] then
@@ -539,13 +546,14 @@ function HitTip(tooltip, kind, total, title)
         end
     end
     if kind == "spell" then
-        Line(tooltip, GREY .. "The game's spell hit counts talents that cover every school. Talents for one school "
-            .. "(Shadow Focus, Holy Precision, Divine Precision) aren't in it, so StatSheet adds them for that school.|r")
+        Line(tooltip, GREY .. "The game's spell hit counts talents that cover every school. Talents for one "
+            .. "school (Shadow Focus, Holy Precision, Divine Precision) aren't in it, so StatSheet adds them for "
+            .. "that school.|r")
     end
     for _, talent in ipairs(talents) do
         if talent.offHand then
-            Line(tooltip, GREY .. talent.name .. " only covers the off hand, but the game's number may count it for both: "
-                .. "if so, main-hand misses here read too low.|r")
+            Line(tooltip, GREY .. talent.name .. " only covers the off hand, but the game's number may count it "
+                .. "for both: if so, main-hand misses here read too low.|r")
         end
     end
 end
@@ -555,8 +563,8 @@ local function HitSummary()
     local parts = {}
     for _, talent in ipairs(HitTalents("spell")) do
         local school = talent.school and SchoolName(talent.school)
-        parts[#parts + 1] = string.format("%s +%s%s", talent.maxRanks and string.format("%s %d/%d", talent.name, talent.rank,
-            talent.maxRanks) or talent.name, Percent(talent.hit), school and " (" .. school .. ")" or "")
+        parts[#parts + 1] = string.format("%s +%s%s", RankedName(talent), Percent(talent.hit),
+            school and " (" .. school .. ")" or "")
     end
     return #parts > 0 and "counts " .. table.concat(parts, " · ") or nil
 end
@@ -595,8 +603,8 @@ local spell = {
         { label = "Hit", get = function()
             local hit = Tank.SpellHit()
             local talentHit, school = TalentSpellHit()
-            return "+" .. Percent(hit), hit == 0 and talentHit == 0,
-                talentHit > 0 and string.format("+%s more on %s spells, from talents", Percent(talentHit), school) or nil
+            local note = talentHit > 0 and ("+%s more on %s spells, from talents"):format(Percent(talentHit), school)
+            return "+" .. Percent(hit), hit == 0 and talentHit == 0, note or nil
         end, tip = function(tooltip) HitTip(tooltip, "spell", Tank.SpellHit(), "Your spell hit, piece by piece:") end },
         { label = "Haste", get = function()
             if not UnitSpellHaste then return false end
@@ -899,7 +907,8 @@ ns.Stats = {
     ArmorNow = ArmorNow, WeaponSkill = WeaponSkill, DefenseSkill = DefenseSkill,
     MeleeAP = MeleeAP, MeleeHit = MeleeHit, PaperDPS = PaperDPS, SwingTable = SwingTable,
     HasRangedWeapon = HasRangedWeapon, StatRAP = StatRAP, RangedPaperDPS = RangedPaperDPS, ShotTable = ShotTable,
-    IncomingTable = IncomingTable, SpellMiss = SpellMiss, TalentSpellHit = TalentSpellHit, HitTip = HitTip, HitSummary = HitSummary, HitNeeded = HitNeeded,
+    IncomingTable = IncomingTable, SpellMiss = SpellMiss, HitNeeded = HitNeeded,
+    TalentSpellHit = TalentSpellHit, HitTip = HitTip, HitSummary = HitSummary,
     AP_PER_DPS = AP_PER_DPS, SKILL_PER_LEVEL = SKILL_PER_LEVEL,
 }
 
