@@ -26,7 +26,11 @@ local issecret = FrogLib.issecret
 -- items, maximum health, maximum mana up by that share; heal, healPeriodic, healInstant = all your
 -- healing, healing over time, instant heals up by that share; healCrit = that much more crit on heals;
 -- spellHeal / spellCrit = the same for the heals in `on` (their first ranks' spells, matched by name);
--- critBonus = a heal's crit bonus (half as much again) up by that share.
+-- critBonus = a heal's crit bonus (half as much again) up by that share; spellHit = that much more
+-- chance to hit with spells of `school` (GetSpellCritChance's number), which the game's own spell hit
+-- leaves out (it counts only hit that covers every school); hitAll / meleeHit = that much more
+-- chance to hit with every spell / in melee, which the game's own numbers already count (listed only,
+-- so you can see what's in them); offHand = melee hit for the off hand only.
 local TALENTS = {
     PALADIN = {
         { spell = 20262, stats = { [1] = 1 } },                -- Divine Strength
@@ -36,6 +40,8 @@ local TALENTS = {
         -- Healing Light: Holy Light, Flash of Light, Holy Shock.
         { spell = 20237, spellHeal = 1, on = { 635, 19750, 20473 } },
         { spell = 5923, critBonus = 1 },                       -- Holy Power
+        { spell = 1310904, spellHit = 1, school = 2 },         -- Divine Precision (Holy)
+        { spell = 20189, meleeHit = 1, hitAll = 1 },           -- Precision
     },
     DRUID = {
         -- Heart of the Wild: Intellect; Stamina in Bear Form, Strength in Cat Form.
@@ -46,15 +52,18 @@ local TALENTS = {
         { spell = 1223081, healPeriodic = 1 },                 -- Genesis
         { spell = 17111, spellHeal = 1, on = { 774 } },        -- Improved Rejuvenation
         { spell = 17074, spellCrit = 1, on = { 8936 } },       -- Improved Regrowth
+        { spell = 16819, meleeHit = 2, hitAll = 2 },           -- Nature's Reach (range first)
     },
     HUNTER = {
         { spell = 19168, stats = { [2] = 1 } },                -- Lightning Reflexes
         { spell = 19255, health = 1 },                         -- Survivalist
         { spell = 1223984, intAP = 1, intRAP = 1 },            -- Careful Aim
+        { spell = 19290, meleeHit = 1, hitAll = 1 },           -- Surefooted
     },
     MAGE = {
         { spell = 11232, stats = { [4] = 1 } },                -- Arcane Mind
         { spell = 28574, intArmor = 1 },                       -- Arcane Resilience
+        { spell = 29438, hitAll = 1 },                         -- Precision
     },
     PRIEST = {
         { spell = 18551, stats = { [4] = 1 } },                -- Mental Strength
@@ -63,6 +72,8 @@ local TALENTS = {
         { spell = 14898, heal = 1 },                           -- Spiritual Healing
         { spell = 14889, healCrit = 1 },                       -- Holy Specialization (every priest heal is Holy)
         { spell = 14908, spellHeal = 1, on = { 139 } },        -- Improved Renew
+        { spell = 15260, spellHit = 1, school = 6 },           -- Shadow Focus
+        { spell = 1309957, spellHit = 1, school = 2 },         -- Holy Precision
     },
     SHAMAN = {
         { spell = 16252, stats = { [3] = 1 } },                -- Toughness
@@ -73,10 +84,18 @@ local TALENTS = {
         { spell = 16178, heal = 1 },                           -- Purification
         { spell = 16194, healCrit = 1 },                       -- Tidal Mastery
         { spell = 29206, spellHeal = 1, on = { 331 } },        -- Healing Way (Healing Wave)
+        { spell = 16179, meleeHit = 2, hitAll = 2 },           -- Tidal Focus (mana cost first)
     },
     WARLOCK = {
         { spell = 18697, stats = { [3] = 1 } },                -- Demonic Embrace
         { spell = 18731, mana = 2 },                           -- Fel Vitality (pets first)
+        { spell = 18174, meleeHit = 1, hitAll = 1 },           -- Suppression
+    },
+    ROGUE = {
+        { spell = 13705, meleeHit = 1, hitAll = 1 },           -- Precision
+    },
+    WARRIOR = {
+        { spell = 1323963, meleeHit = 1, offHand = true },     -- Furious Precision
     },
 }
 
@@ -196,10 +215,11 @@ local function Taken()
         -- On a choice node, only when this talent is the one chosen.
         local entry = held.entry
         if active == held.entryID and rank > (found[entry] and found[entry].rank or 0) then
-            local shares = Shares(entry, active, rank, Number(node.maxRanks))
+            local maxRanks = Number(node.maxRanks)
+        local shares = Shares(entry, active, rank, maxRanks)
             local last = previous[entry]
             if shares then
-                found[entry] = { rank = rank, shares = shares }
+                found[entry] = { rank = rank, maxRanks = maxRanks, shares = shares }
             elseif last and last.rank == rank then
                 found[entry] = last
             else
@@ -385,6 +405,34 @@ end
 
 -- What a heal's crit adds: half as much again, more with Holy Power.
 function Talents.CritBonus() return 0.5 * (1 + Sum("critBonus")) end
+
+-- Spell hit from talents for one school only (Shadow Focus), in percent.
+function Talents.SpellHit(school)
+    local hit = 0
+    for entry, state in pairs(Taken()) do
+        if entry.spellHit and entry.school == school then hit = hit + Share(state.shares, entry.spellHit) end
+    end
+    return hit
+end
+
+-- Every hit talent you have, for the tooltips that show what's counted: { name, rank, maxRanks, hit,
+-- school (for one school only), added (StatSheet adds it; else the game's number has it already),
+-- offHand }, by name. `kind`: "spell" or "melee".
+function Talents.HitTalents(kind)
+    local list = {}
+    for entry, state in pairs(Taken()) do
+        local position
+        if kind == "melee" then position = entry.meleeHit else position = entry.spellHit or entry.hitAll end
+        local hit = Share(state.shares, position)
+        if position and hit > 0 then
+            list[#list + 1] = { name = Text(Ask(C_Spell and C_Spell.GetSpellName, entry.spell)) or tostring(entry.spell),
+                rank = state.rank, maxRanks = state.maxRanks, hit = hit, school = kind == "spell" and entry.school or nil,
+                added = kind == "spell" and entry.spellHit ~= nil, offHand = entry.offHand }
+        end
+    end
+    table.sort(list, function(first, second) return first.name < second.name end)
+    return list
+end
 
 -- What one point of maximum health / mana (from Stamina / Intellect) comes to (Survivalist 5/5: 1.1).
 function Talents.HealthScale() return Product("health") end

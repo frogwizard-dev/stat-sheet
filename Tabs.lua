@@ -620,6 +620,13 @@ end, tip = function(tooltip)
     for over = 0, 3 do
         Line(tooltip, string.format("Level %d%s", level + over, over == 3 and " (raid boss)" or ""), Percent(Stats.SpellMiss(over)))
     end
+    local talentHit, school = Stats.TalentSpellHit()
+    if talentHit > 0 then
+        Line(tooltip, string.format("|cff8c8c8cFor %s spells, with your talents' +%s hit. Other schools are resisted that much more.|r",
+            school, Percent(talentHit)))
+    end
+    Line(tooltip, " ")
+    Stats.HitTip(tooltip, "spell", FrogLib.Tank.SpellHit(), "Your spell hit, piece by piece:")
 end, wide = true })
 
 table.insert(Section.defense.cells, { label = "Health Regen", wide = true, get = function()
@@ -1340,12 +1347,15 @@ end
 ------------------------------------------------------------------------------
 
 -- Your spells against an enemy `over` levels up: resisted outright, crits (on what lands), hits.
-local function SpellRow(over, label)
+local function SpellRow(over, label, foot)
     local miss = Stats.SpellMiss(over)
     local crit = Known((Stats.BestSchool(GetSpellCritChance))) * (100 - miss) / 100
     local segments = { Segment(100 - miss - crit, COLORS.hit, "Hit"), Segment(crit, COLORS.crit, "Crit"),
         Segment(miss, COLORS.miss, "Resisted") }
-    return { label = label, right = "lands " .. Percent(100 - miss), segs = segments }
+    local talentHit, school = Stats.TalentSpellHit()
+    local right = "lands " .. Percent(100 - miss)
+    if talentHit > 0 then right = school .. " spells · " .. right end
+    return { label = label, right = right, segs = segments, foot = foot and Stats.HitSummary() or nil }
 end
 
 -- Every spell in your spellbook that costs mana, its highest rank only: name, icon, cost and
@@ -1470,7 +1480,7 @@ local shotsGo = { kind = "bars", key = "shots", title = "Where your shots go", c
 end }
 
 local spellsGo = { kind = "bars", key = "spellsGo", title = "Where your spells go", colorKey = "Secondary Stats", rows = function()
-    return { SpellRow(0, SameLabel()), SpellRow(3, BossLabel()) }
+    return { SpellRow(0, SameLabel()), SpellRow(3, BossLabel(), true) }
 end }
 
 local castsFromFull = { kind = "entries", key = "casts", title = "Casts from full mana", colorKey = "Secondary Stats",

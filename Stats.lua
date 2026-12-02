@@ -39,6 +39,8 @@ local function Tinted(text, bonus, penalty)
     return text
 end
 
+local HitTip -- your hit, piece by piece (with the spell section's schools)
+
 local function Line(tooltip, left, right)
     if right then
         tooltip:AddDoubleLine(left, right, 1, 0.82, 0, 1, 1, 1)
@@ -399,7 +401,7 @@ local melee = {
         { label = "Hit", get = function()
             local hit = Tank.MeleeHit()
             return "+" .. Percent(hit), hit == 0
-        end },
+        end, tip = function(tooltip) HitTip(tooltip, "melee", Tank.MeleeHit(), "Your melee hit, piece by piece:") end },
         { label = "Haste", get = function()
             if not GetMeleeHaste then return false end
             return Haste(GetMeleeHaste())
@@ -448,7 +450,7 @@ local ranged = {
         { label = "Hit", get = function()
             local hit = RangedHit()
             return "+" .. Percent(hit), hit == 0
-        end },
+        end, tip = function(tooltip) HitTip(tooltip, "melee", RangedHit(), "Your ranged hit, piece by piece:") end },
         { label = "Haste", get = function()
             if not GetRangedHaste then return false end
             return Haste(RangedHaste())
@@ -474,6 +476,89 @@ local function BestSchool(SchoolValue)
         if not best or value > best then best = value end
     end
     return best, same
+end
+
+-- Spell hit your talents add to one school only (Shadow Focus), for the school it's most on: the
+-- hit and the school's name, or 0. The game's own spell hit leaves these out.
+local function TalentSpellHit()
+    local best, name = 0, nil
+    for _, school in ipairs(SCHOOLS) do
+        local hit = ns.Talents and ns.Talents.SpellHit(school[1]) or 0
+        if hit > best then best, name = hit, school[2] end
+    end
+    return best, name
+end
+
+-- Your hit talents (Talents.lua), or none when it isn't loaded.
+local function HitTalents(kind) return ns.Talents and ns.Talents.HitTalents(kind) or {} end
+
+local function SchoolName(id)
+    for _, school in ipairs(SCHOOLS) do
+        if school[1] == id then return school[2] end
+    end
+end
+
+-- A hit talent as the tooltips name it: "Shadow Focus 5/5, Shadow only".
+local function TalentLabel(talent)
+    local text = talent.maxRanks and string.format("%s %d/%d", talent.name, talent.rank, talent.maxRanks) or talent.name
+    if talent.school then text = text .. ", " .. (SchoolName(talent.school) or "one school") .. " only" end
+    if talent.offHand then text = text .. ", off hand only" end
+    return text
+end
+
+-- Your hit, piece by piece, in a tooltip: gear and buffs, each talent in the game's number, the
+-- game's number, then each talent StatSheet adds and what a school comes to with it. `kind`:
+-- "spell" or "melee" (whose talents ranged hit shares); `total`, the game's number.
+function HitTip(tooltip, kind, total, title)
+    local talents = HitTalents(kind)
+    local included, bySchool = 0, {}
+    for _, talent in ipairs(talents) do
+        if talent.added then
+            bySchool[talent.school] = (bySchool[talent.school] or 0) + talent.hit
+        else
+            included = included + talent.hit
+        end
+    end
+    Line(tooltip, title)
+    if #talents == 0 then
+        Line(tooltip, "Gear and buffs", "+" .. Percent(total))
+        Line(tooltip, GREY .. "None of your talents add hit.|r")
+        return
+    end
+    if total - included >= 0 then Line(tooltip, "Gear and buffs", "+" .. Percent(total - included)) end
+    for _, talent in ipairs(talents) do
+        if not talent.added then Line(tooltip, TalentLabel(talent), "+" .. Percent(talent.hit)) end
+    end
+    Line(tooltip, "The game's number", "+" .. Percent(total))
+    for _, talent in ipairs(talents) do
+        if talent.added then Line(tooltip, GREEN .. TalentLabel(talent) .. ", added|r", GREEN .. "+" .. Percent(talent.hit) .. "|r") end
+    end
+    for _, school in ipairs(SCHOOLS) do
+        if bySchool[school[1]] then
+            Line(tooltip, "With it, on " .. school[2] .. " spells", "+" .. Percent(total + bySchool[school[1]]))
+        end
+    end
+    if kind == "spell" then
+        Line(tooltip, GREY .. "The game's spell hit counts talents that cover every school. Talents for one school "
+            .. "(Shadow Focus, Holy Precision, Divine Precision) aren't in it, so StatSheet adds them for that school.|r")
+    end
+    for _, talent in ipairs(talents) do
+        if talent.offHand then
+            Line(tooltip, GREY .. talent.name .. " only covers the off hand, but the game's number may count it for both: "
+                .. "if so, main-hand misses here read too low.|r")
+        end
+    end
+end
+
+-- The talents counted in your spell hit, for under a bar: "Shadow Focus 5/5 +5% (Shadow) · ...", or nil.
+local function HitSummary()
+    local parts = {}
+    for _, talent in ipairs(HitTalents("spell")) do
+        local school = talent.school and SchoolName(talent.school)
+        parts[#parts + 1] = string.format("%s +%s%s", talent.maxRanks and string.format("%s %d/%d", talent.name, talent.rank,
+            talent.maxRanks) or talent.name, Percent(talent.hit), school and " (" .. school .. ")" or "")
+    end
+    return #parts > 0 and "counts " .. table.concat(parts, " · ") or nil
 end
 
 local function SchoolTip(tooltip, SchoolValue, Format)
@@ -509,8 +594,10 @@ local spell = {
           tip = function(tooltip) SchoolTip(tooltip, GetSpellCritChance, Percent) end },
         { label = "Hit", get = function()
             local hit = Tank.SpellHit()
-            return "+" .. Percent(hit), hit == 0
-        end },
+            local talentHit, school = TalentSpellHit()
+            return "+" .. Percent(hit), hit == 0 and talentHit == 0,
+                talentHit > 0 and string.format("+%s more on %s spells, from talents", Percent(talentHit), school) or nil
+        end, tip = function(tooltip) HitTip(tooltip, "spell", Tank.SpellHit(), "Your spell hit, piece by piece:") end },
         { label = "Haste", get = function()
             if not UnitSpellHaste then return false end
             return Haste(UnitSpellHaste("player"))
@@ -681,10 +768,11 @@ end
 -- What happens to an enemy's swing at you, `over` levels up: FrogLib.Tank.
 local IncomingTable = Tank.IncomingTable
 
--- Spells miss an enemy 0-3 levels up 4 / 5 / 6 / 17% of the time, less your spell hit.
+-- Spells miss an enemy 0-3 levels up 4 / 5 / 6 / 17% of the time, less your spell hit (with your
+-- talents', for the school they cover).
 local SPELL_MISS = { [0] = 4, 5, 6, 17 }
 local function SpellMiss(over)
-    return math.max(1, SPELL_MISS[over] - Tank.SpellHit()) -- 1% always gets resisted
+    return math.max(1, SPELL_MISS[over] - Tank.SpellHit() - (TalentSpellHit())) -- 1% always gets resisted
 end
 
 ------------------------------------------------------------------------------
@@ -811,7 +899,7 @@ ns.Stats = {
     ArmorNow = ArmorNow, WeaponSkill = WeaponSkill, DefenseSkill = DefenseSkill,
     MeleeAP = MeleeAP, MeleeHit = MeleeHit, PaperDPS = PaperDPS, SwingTable = SwingTable,
     HasRangedWeapon = HasRangedWeapon, StatRAP = StatRAP, RangedPaperDPS = RangedPaperDPS, ShotTable = ShotTable,
-    IncomingTable = IncomingTable, SpellMiss = SpellMiss, HitNeeded = HitNeeded,
+    IncomingTable = IncomingTable, SpellMiss = SpellMiss, TalentSpellHit = TalentSpellHit, HitTip = HitTip, HitSummary = HitSummary, HitNeeded = HitNeeded,
     AP_PER_DPS = AP_PER_DPS, SKILL_PER_LEVEL = SKILL_PER_LEVEL,
 }
 

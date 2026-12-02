@@ -1,5 +1,10 @@
 # StatSheet
 
+## 0.8.2
+
+- **Spell hit counts Shadow Focus, Holy Precision and Divine Precision.** The game's own spell hit leaves out talents that only cover one school, so "Where your spells go" and Resisted showed too many resists for shadow priests and holy casters. They now count the talent and name the school ("Shadow spells · lands 94%"). Thanks for the report!
+- **See exactly what's in your hit.** The melee, ranged and spell Hit rows (and Resisted) break your hit down in their tooltips: gear and buffs, each hit talent you have with its rank and amount (Precision 3/3 +3%, Suppression 5/5 +5%, Nature's Reach 2/2...), the game's own number, and any talent StatSheet adds on top, with what a school comes to with it. "Where your spells go" names the talents it counts under the boss bar.
+
 ## 0.8.1
 
 Needs FrogLib 1.19.0.
