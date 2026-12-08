@@ -110,7 +110,7 @@ function ns.ToggleConfig()
         ns.window = UI.Window("StatSheetConfig", "StatSheet", 460, 500, {
             { "layout", "Layout", BuildLayout },
             { "sections", "Sections", BuildSections },
-        })
+        }, { news = ADDON })
         return
     end
     ns.window:SetShown(not ns.window:IsShown())
@@ -129,9 +129,11 @@ loader:RegisterEvent("ADDON_LOADED")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function(_, event, addonName)
     if event == "ADDON_LOADED" and addonName == ADDON then
+        local fresh = StatSheetDB == nil -- a new install: no "updated" line
         StatSheetDB = StatSheetDB or {}
         CopyDefaults(ns.defaults, StatSheetDB)
         ns.db = StatSheetDB
+        FrogLib.News.Add(ADDON, ns.news, StatSheetDB, fresh, "/statsheet")
         if type(StatSheetDB.pins) == "table" then MovePins(StatSheetDB.pins) end
     elseif event == "PLAYER_LOGIN" then
         if _G.CharacterFrame then ns.Panel:Apply() end

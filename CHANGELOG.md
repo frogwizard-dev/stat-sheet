@@ -1,5 +1,9 @@
 # StatSheet
 
+## 0.8.3
+
+- **What's new box**: the first login after an update shows what changed since the version you last played, in a box you close with Escape (one box for every Frog Wizard addon that updated); with the gamepad interface on, one line in chat instead ("StatSheet updated to 0.8.3 - what's new: /statsheet"). The settings have a new What's new page with this version's notes and the two before, and StatSheet's page in Options > AddOns shows this version's. Nothing on a new install, and in a fight it waits until it's over.
+
 ## 0.8.2
 
 - **Spell hit counts Shadow Focus, Holy Precision and Divine Precision.** The game's own spell hit leaves out talents that only cover one school, so "Where your spells go" and Resisted showed too many resists for shadow priests and holy casters. They now count the talent and name the school ("Shadow spells · lands 94%"). Thanks for the report!

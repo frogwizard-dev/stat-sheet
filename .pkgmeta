@@ -1,11 +1,13 @@
 package-as: StatSheet
 
 manual-changelog:
-  filename: CHANGELOG.md
+  filename: RELEASE_NOTES.md
   markup-type: markdown
 
 ignore:
   - Images
+  - RELEASE_NOTES.md
+  - CHANGELOG.md
 
 externals:
   Libs/FrogLib:
