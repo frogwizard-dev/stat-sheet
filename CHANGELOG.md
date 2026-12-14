@@ -1,5 +1,9 @@
 # StatSheet
 
+## 0.8.4
+
+- **Fits Blizzard's character window again.** With the stats list replaced (the default), the window and its stats pane grow wider, but the stone strip behind your level and the sidebar buttons stayed at its old width, so the top of the pane looked cut off on Blizzard's own look (EllesmereUI's look hides that strip, so it never showed there). It now widens with the pane. Thanks for the report!
+
 ## 0.8.3
 
 - **What's new box**: the first login after an update shows what changed since the version you last played, in a box you close with Escape (one box for every Frog Wizard addon that updated); with the gamepad interface on, one line in chat instead ("StatSheet updated to 0.8.3 - what's new: /statsheet"). The settings have a new What's new page with this version's notes and the two before, and StatSheet's page in Options > AddOns shows this version's. Nothing on a new install, and in a fight it waits until it's over.

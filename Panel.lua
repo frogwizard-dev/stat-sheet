@@ -1585,9 +1585,12 @@ function Panel:HideList()
 end
 
 -- The character window and its stats pane grow by db.extraWidth after each of Forever's own resizes
--- (CharacterFrame:UpdateSize: 631 wide, a 233 stats pane); Blizzard's pane art is widened to match.
+-- (CharacterFrame:UpdateSize: 631 wide, a 233 stats pane); Blizzard's pane art is widened to match:
+-- the pane's backdrop and the stone header behind the level line and sidebar tabs (StoneBG in the
+-- beta, StoneBG3 since release; the tabs and level line centre on the widened pane).
 local PANE_WIDTH = 233
-local PANE_ART = { ["UI-Character-Info-Stat-BG"] = true, ["UI-Character-Info-Stat-StoneBG"] = true }
+local PANE_ART = { ["ui-character-info-stat-bg"] = true, ["ui-character-info-stat-stonebg"] = true,
+    ["ui-character-info-stat-stonebg3"] = true }
 
 function Panel:Widen()
     local characterFrame = _G.CharacterFrame
@@ -1604,10 +1607,13 @@ function Panel:Widen()
     -- last addon to set it would leave the other's pane hanging over the window's edge.
     FrogLib.Sheet.SetExtra("StatSheet", "right", mode == "replace" and (ns.db.extraWidth or 0) or 0)
     characterFrame:SetWidth(FrogLib.Sheet.Width())
-    characterFrame.RightPaneHost:SetWidth(PANE_WIDTH + extra)
-    for _, region in ipairs({ characterFrame.RightPaneHost:GetRegions() }) do
+    local host = characterFrame.RightPaneHost
+    host:SetWidth(PANE_WIDTH + extra)
+    for _, region in ipairs({ host:GetRegions() }) do
         local atlas = region.GetAtlas and region:GetAtlas()
-        if atlas and PANE_ART[atlas] then region:SetWidth(PANE_WIDTH + extra) end
+        if region == host.StoneBg or (type(atlas) == "string" and PANE_ART[atlas:lower()]) then
+            region:SetWidth(PANE_WIDTH + extra)
+        end
     end
 end
 
