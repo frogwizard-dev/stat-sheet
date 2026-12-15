@@ -2,14 +2,13 @@
 -- the What's new box and page. Don't edit this: edit CHANGELOG.md.
 local _, ns = ...
 ns.news = {
+    { "0.8.5", [=[
+- **StatSheet's tabs work on Blizzard's look.** Blizzard's stats list sat invisible under StatSheet's panel and caught the mouse at the top: pointing at the tabs along the top showed Blizzard's stat tooltips, and clicking them did nothing. The list is now out of the way while StatSheet replaces it. With the gamepad interface on it stays, since the pad moves through its rows.
+]=] },
     { "0.8.4", [=[
 - **Fits Blizzard's character window again.** With the stats list replaced (the default), the window and its stats pane grow wider, but the stone strip behind your level and the sidebar buttons stayed at its old width, so the top of the pane looked cut off on Blizzard's own look (EllesmereUI's look hides that strip, so it never showed there). It now widens with the pane. Thanks for the report!
 ]=] },
     { "0.8.3", [=[
 - **What's new box**: the first login after an update shows what changed since the version you last played, in a box you close with Escape (one box for every Frog Wizard addon that updated); with the gamepad interface on, one line in chat instead ("StatSheet updated to 0.8.3 - what's new: /statsheet"). The settings have a new What's new page with this version's notes and the two before, and StatSheet's page in Options > AddOns shows this version's. Nothing on a new install, and in a fight it waits until it's over.
-]=] },
-    { "0.8.2", [=[
-- **Spell hit counts Shadow Focus, Holy Precision and Divine Precision.** The game's own spell hit leaves out talents that only cover one school, so "Where your spells go" and Resisted showed too many resists for shadow priests and holy casters. They now count the talent and name the school ("Shadow spells · lands 94%"). Thanks for the report!
-- **See exactly what's in your hit.** The melee, ranged and spell Hit rows (and Resisted) break your hit down in their tooltips: gear and buffs, each hit talent you have with its rank and amount (Precision 3/3 +3%, Suppression 5/5 +5%, Nature's Reach 2/2...), the game's own number, and any talent StatSheet adds on top, with what a school comes to with it. "Where your spells go" names the talents it counts under the boss bar.
 ]=] },
 }

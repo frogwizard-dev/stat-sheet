@@ -242,6 +242,14 @@ end
 -- Steps through Blizzard's list one row at a time: scrolls the row into view, runs its own
 -- OnEnter and copies the tooltip it builds.
 local function BlizzardDump(Done)
+    -- The panel hides the list's rows while it replaces the list (Panel.lua); back while they're read.
+    local Panel = ns.Panel
+    Panel:ShowListParts(true)
+    local finish = Done
+    Done = function(result)
+        if Panel.mode == "replace" then Panel:HideList() end
+        finish(result)
+    end
     local box = _G.CharacterStatsPaneScrollBox
     local scrollBox = box and box.ScrollBox
     if not (scrollBox and scrollBox.GetDataProvider and scrollBox:GetDataProvider()) then

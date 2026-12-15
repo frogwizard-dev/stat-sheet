@@ -1,5 +1,9 @@
 # StatSheet
 
+## 0.8.5
+
+- **StatSheet's tabs work on Blizzard's look.** Blizzard's stats list sat invisible under StatSheet's panel and caught the mouse at the top: pointing at the tabs along the top showed Blizzard's stat tooltips, and clicking them did nothing. The list is now out of the way while StatSheet replaces it. With the gamepad interface on it stays, since the pad moves through its rows.
+
 ## 0.8.4
 
 - **Fits Blizzard's character window again.** With the stats list replaced (the default), the window and its stats pane grow wider, but the stone strip behind your level and the sidebar buttons stayed at its old width, so the top of the pane looked cut off on Blizzard's own look (EllesmereUI's look hides that strip, so it never showed there). It now widens with the pane. Thanks for the report!

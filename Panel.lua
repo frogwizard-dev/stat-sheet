@@ -1537,6 +1537,14 @@ end
 -- In combat the sheet holds still (unit events like UNIT_AURA fire constantly there) and
 -- catches up once when combat ends.
 function Panel:OnEvent(event, unit)
+    -- The gamepad interface turned on or off with the window open: Blizzard's rows follow it
+    -- (the game settles the switch a moment after the event, as FrogLib's CVar.lua finds).
+    if event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
+        C_Timer.After(0.5, function()
+            if Panel.mode == "replace" and Panel.frame:IsVisible() then Panel:HideList() end
+        end)
+        return
+    end
     if event == "UNIT_PET" and unit ~= "player" then return end -- another player's pet
     if event == "PLAYER_REGEN_ENABLED" or not InCombatLockdown() then self:Queue() end
 end
@@ -1548,6 +1556,7 @@ function Panel:OnShow()
     for _, event in ipairs(ns.UnitEvents) do pcall(frame.RegisterUnitEvent, frame, event, "player", "pet") end
     for _, event in ipairs(ns.Events) do pcall(frame.RegisterEvent, frame, event) end
     pcall(frame.RegisterEvent, frame, "PLAYER_REGEN_ENABLED")
+    pcall(frame.RegisterEvent, frame, "INPUT_DEVICE_INTERFACE_TRANSITION")
     if self.mode == "replace" then self:HideList() end
     self:Layout()
 end
@@ -1564,11 +1573,31 @@ end
 
 local function StatsList() return _G.CharacterStatsPaneScrollBox end
 
+-- The list's rows and scroll bar take the mouse even see-through, and when the character window raises
+-- itself the game can bring the panel's level down to theirs, so the rows won the tabs. Hidden with mouse
+-- and keyboard; left alone under the gamepad interface, where the pad moves through those rows (their
+-- tooltips are the stats it can reach) and can't use the panel's tabs anyway.
+local function ShowListPart(part, shown)
+    if part and part:IsShown() ~= shown and not (InCombatLockdown() and part:IsProtected()) then
+        part:SetShown(shown)
+    end
+end
+
+-- Hides them, or brings back only what StatSheet hid (the audit reads them too, Audit.lua).
+function Panel:ShowListParts(shown)
+    local box = StatsList()
+    if not box or (shown and not self.listHidden) then return end
+    ShowListPart(box.ScrollBox, shown)
+    ShowListPart(box.ScrollBar, shown)
+    self.listHidden = not shown
+end
+
 -- The list stays where it is (it decides when the stats tab is showing) but draws nothing.
 -- The client sets its alpha back on some refreshes, so that's undone as it happens.
 function Panel:HideList()
     local box = StatsList()
     if not box then return end
+    self:ShowListParts(FrogLib.Util.GamepadUI())
     if not self.hooked then
         self.hooked = true
         hooksecurefunc(box, "SetAlpha", function(list, alpha)
@@ -1636,6 +1665,7 @@ function Panel:Apply()
         self:HideList()
     else
         if box then
+            self:ShowListParts(true)
             self.settingAlpha = true
             box:SetAlpha(1)
             self.settingAlpha = false
