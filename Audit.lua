@@ -245,8 +245,10 @@ local function BlizzardDump(Done)
     -- The panel hides the list's rows while it replaces the list (Panel.lua); back while they're read.
     local Panel = ns.Panel
     Panel:ShowListParts(true)
+    Panel.auditing = true
     local finish = Done
     Done = function(result)
+        Panel.auditing = false
         if Panel.mode == "replace" then Panel:HideList() end
         finish(result)
     end
@@ -259,43 +261,46 @@ local function BlizzardDump(Done)
     local rows = {}
     local list = {}
     scrollBox:GetDataProvider():ForEach(function(data) list[#list + 1] = data end)
+    -- One row: its data, texts, and the tooltip its own OnEnter builds.
+    local function Read(row, data)
+        row.data = Clean(data, 3)
+        local frame = scrollBox.FindFrame and scrollBox:FindFrame(data)
+        if not frame then
+            row.frame = "<not found>"
+            return
+        end
+        row.label = frame.Label and Clean(frame.Label:GetText(), 0)
+        row.value = frame.Value and Clean(frame.Value:GetText(), 0)
+        row.title = frame.Title and Clean(frame.Title:GetText(), 0)
+        local enter = frame:GetScript("OnEnter")
+        if enter then
+            GameTooltip:Hide()
+            local ok, err = pcall(enter, frame)
+            if not ok then row.tipError = tostring(err) end
+            if GameTooltip:IsShown() then row.tip = TooltipLines() end
+            local leave = frame:GetScript("OnLeave")
+            if leave then pcall(leave, frame) end
+        end
+    end
     local index = 0
+    local function Stop(why)
+        GameTooltip:Hide()
+        rows.stopped = why
+        Done(rows)
+    end
     local function Step()
         index = index + 1
         local data = list[index]
+        if not data then return Stop(nil) end
         -- Combat started: stop here rather than drive the game's list while it's locked down.
-        if data and InCombatLockdown() then
-            GameTooltip:Hide()
-            rows.stopped = "combat started at row " .. index
-            Done(rows)
-            return
-        end
-        if not data then
-            GameTooltip:Hide()
-            Done(rows)
-            return
-        end
-        local row = { data = Clean(data, 3) }
+        if InCombatLockdown() then return Stop("combat started at row " .. index) end
+        local row = {}
         rows[index] = row
         pcall(scrollBox.ScrollToElementData, scrollBox, data)
         C_Timer.After(0.05, function()
-            local frame = scrollBox.FindFrame and scrollBox:FindFrame(data)
-            if frame then
-                row.label = frame.Label and Clean(frame.Label:GetText(), 0)
-                row.value = frame.Value and Clean(frame.Value:GetText(), 0)
-                row.title = frame.Title and Clean(frame.Title:GetText(), 0)
-                local enter = frame:GetScript("OnEnter")
-                if enter then
-                    GameTooltip:Hide()
-                    local ok, err = pcall(enter, frame)
-                    if not ok then row.tipError = tostring(err) end
-                    if GameTooltip:IsShown() then row.tip = TooltipLines() end
-                    local leave = frame:GetScript("OnLeave")
-                    if leave then pcall(leave, frame) end
-                end
-            else
-                row.frame = "<not found>"
-            end
+            -- An error ends the audit there, saved with what it has, rather than leaving it running.
+            local ok, err = pcall(Read, row, data)
+            if not ok then return Stop("error at row " .. index .. ": " .. tostring(err)) end
             Step()
         end)
     end
@@ -341,6 +346,10 @@ end
 function Audit:Run(full)
     if InCombatLockdown() then
         FrogLib.Util.Warn("StatSheet: run the audit out of combat.")
+        return
+    end
+    if ns.Panel.auditing then
+        FrogLib.Util.Say("|cff40c0ffStatSheet|r: an audit is still stepping through the list; wait for it to save.")
         return
     end
     if not (_G.CharacterFrame and _G.CharacterFrame:IsShown() and _G.CharacterStatsPaneScrollBox

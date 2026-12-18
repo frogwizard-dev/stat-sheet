@@ -1,5 +1,15 @@
 # StatSheet
 
+## 0.8.6
+
+Needs FrogLib 1.30.0.
+
+- **Easier to read on Blizzard's look.** Its text was smaller than the rest of Blizzard's character window and had no shadow, so on the window's textured background it could be hard to make out, more so at a small UI scale. It now matches Blizzard's own stats list: names, values and headers at the same size with the same drop shadow, and the small print under them bigger too. EllesmereUI's look is unchanged. Text size under /statsheet > Layout still makes all of it bigger or smaller. Thanks for the report!
+- **A scroll bar you can see.** On Blizzard's look, the bar that shows there's more below was a faint thin line. It's now a gold bar on a dark track.
+- **Names and numbers never overlap.** A value too long to sit beside its name (on a narrow pane, or with a big text size) goes on a line of its own under it, and a name that runs out of room ends in "..." before its value instead of running under it. The same goes for the "What +10 of each gets you" rows and the graphs, and a long header steps down a size to fit.
+- **EllesmereUI's font again on EllesmereUI's look.** EllesmereUI 10.1 renamed its fonts, so StatSheet couldn't find Expressway and drew in the game's font. It now asks EllesmereUI for the new name (a font you picked under /statsheet > Layout before the rename too).
+- **Other addons' stats lists stay out of the way too.** 0.8.5 kept Blizzard's stats list from catching the mouse. A stats list another addon puts in the same place now stays out of the way as well, so parts of the panel without a tooltip of their own (the "Where your swings go" bars, say) no longer show that addon's tooltips.
+
 ## 0.8.5
 
 - **StatSheet's tabs work on Blizzard's look.** Blizzard's stats list sat invisible under StatSheet's panel and caught the mouse at the top: pointing at the tabs along the top showed Blizzard's stat tooltips, and clicking them did nothing. The list is now out of the way while StatSheet replaces it. With the gamepad interface on it stays, since the pad moves through its rows.

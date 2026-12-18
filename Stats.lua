@@ -577,7 +577,14 @@ local function SchoolTip(tooltip, SchoolValue, Format)
     end
 end
 
-local function UsesMana() return (UnitPowerMax("player", 0) or 0) > 0 end
+-- Whether you have mana. Max mana can be secret in a fight, so the last answer read stands then (no mana
+-- before any): the switch, the caster and healer views and the item tooltips all ask.
+local hasMana
+local function UsesMana()
+    local max = UnitPowerMax("player", 0)
+    if not issecret(max) then hasMana = (max or 0) > 0 end
+    return hasMana or false
+end
 
 local spell = {
     key = "spell", title = "Spells", colorKey = "Secondary Stats",

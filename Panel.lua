@@ -41,8 +41,12 @@ local LOOKS = {
         cardBg = { 0.086, 0.106, 0.125, 1 }, cardEdge = { 0.137, 0.165, 0.192, 1 },
         track = { 0.137, 0.165, 0.192, 1 }, tabIdle = { 0.55, 0.58, 0.62 },
         sizes = { body = 1, note = 0, caption = -1, number = 9, header = 2, tab = 1 },
+        thumb = { 1, 1, 1, 0.25 }, thumbWidth = 2, thumbInset = 2,
         fade = { 0.035, 0.043, 0.051, 0.85 },
     },
+    -- Sized and shadowed as Blizzard's own stats list (GameFontNormal: Friz Quadrata 12, a black drop
+    -- shadow), since its text sits on textured art: at the default text size (10) names, values and
+    -- headers are 12, small print 11.
     blizzard = {
         text = { 1, 1, 1 }, label = { 1, 0.82, 0 }, note = { 0.80, 0.75, 0.64 },
         caption = { 1, 0.82, 0 }, value = { 1, 1, 1 },
@@ -50,7 +54,10 @@ local LOOKS = {
         border = "common-insideframe", bar = { 0.79, 0.60, 0.18 },
         cardBg = { 0, 0, 0, 0.45 }, cardEdge = { 0.42, 0.32, 0.19, 1 },
         track = { 0, 0, 0, 0.5 }, tabIdle = { 0.79, 0.66, 0.42 }, switchEdge = { 0.42, 0.32, 0.19, 1 },
-        sizes = { body = 0, note = 0, caption = -1, number = 7, header = 1, tab = 0 },
+        sizes = { body = 2, note = 2, caption = 0, number = 7, header = 2, tab = 1 },
+        shadow = true,
+        -- A scroll bar that shows on the art, so it's plain there's more below; inside the frame's border.
+        thumb = { 0.79, 0.60, 0.18, 0.95 }, thumbWidth = 4, thumbInset = 5, thumbTrack = { 0, 0, 0, 0.5 },
         fade = { 0, 0, 0, 0.6 },
     },
 }
@@ -66,7 +73,8 @@ function ns.Theme()
     return "blizzard"
 end
 
--- The fonts for each role. EllesmereUI's look: Expressway (bold for numbers and headers).
+-- The fonts for each role. EllesmereUI's look: Expressway (bold for numbers and headers), by the name it had
+-- before EllesmereUI 10.1 called it EUI Highway: FrogLib's Media finds it under either.
 -- Forever's: the game's own, read from its font objects (Friz Quadrata, and Arial Narrow small print).
 local EXPRESSWAY = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway.TTF"
 local EXPRESSWAY_BOLD = "Interface\\AddOns\\EllesmereUI\\media\\fonts\\Expressway Bold.ttf"
@@ -89,9 +97,14 @@ function ns.Fonts(theme)
     return { body = friz, bold = friz, number = friz, note = FontOf("NumberFontNormal", "Fonts\\ARIALN.TTF") }
 end
 
+-- The look's text edge for this layout: "SHADOW" (Blizzard's drop shadow) or none. Set by Panel:Layout.
+local outline = ""
+
 local function SetFont(text, path, size)
     -- Only when it changes (FrogLib's Media notes the font it set on the text).
-    if FrogLib.Media.Wanted(text) ~= path .. "|" .. size .. "|" then ns.Media:SetFont(text, path, size, "") end
+    if FrogLib.Media.Wanted(text) ~= path .. "|" .. size .. "|" .. outline then
+        ns.Media:SetFont(text, path, size, outline)
+    end
 end
 
 -- One screen pixel in the frame's units, for hairlines.
@@ -101,6 +114,23 @@ local function OnePixel(frame)
 end
 
 local function SetColor(text, color, alpha) text:SetTextColor(color[1], color[2], color[3], alpha or 1) end
+
+-- A text's drawn width, or nil while it can't be read (a secret in combat).
+local function Width(text)
+    local width = text:GetStringWidth()
+    if FrogLib.issecret(width) then return nil end
+    return width
+end
+
+-- A name on the left and its number on the right of one line: the name ends in "..." short of the
+-- number instead of running under it (big text, a narrow pane), and otherwise keeps its own width.
+local function KeepApart(left, right, room)
+    left:SetWidth(0)
+    local leftWidth, rightWidth = Width(left), Width(right)
+    if leftWidth and rightWidth and leftWidth > room - rightWidth - 8 then
+        left:SetWidth(math.max(10, room - rightWidth - 8))
+    end
+end
 
 ------------------------------------------------------------------------------
 -- Reading values
@@ -383,6 +413,7 @@ function MAKERS.barRow(self)
     local row = CreateFrame("Frame", nil, self.content)
     row.label = Text(row)
     row.label:SetPoint("TOPLEFT", 0, 0)
+    row.label:SetJustifyH("LEFT")
     row.right = Text(row)
     row.right:SetPoint("TOPRIGHT", 0, 0)
     row.track = row:CreateTexture(nil, "BACKGROUND")
@@ -441,6 +472,7 @@ function MAKERS.graph(self)
     local graph = CreateFrame("Frame", nil, self.content)
     graph.label = Text(graph)
     graph.label:SetPoint("TOPLEFT", 0, 0)
+    graph.label:SetJustifyH("LEFT")
     graph.right = Text(graph)
     graph.right:SetPoint("TOPRIGHT", 0, 0)
     graph.box = graph:CreateTexture(nil, "BACKGROUND")
@@ -513,17 +545,20 @@ function Panel:Create()
         if frame:IsVisible() then Panel:Layout() end
     end)
 
-    -- A thin bar that only shows when there's more than fits.
-    local thumb = frame:CreateTexture(nil, "OVERLAY")
-    thumb:SetColorTexture(1, 1, 1, 0.25)
-    thumb:SetWidth(2)
-    self.thumb = thumb
-
     -- Fades at the top and bottom of the scroll area while there's more that way. On a frame of
     -- their own above the content (a parent's textures draw under its children); no mouse.
     local over = CreateFrame("Frame", nil, frame)
     over:SetAllPoints(scroll)
     self.over = over
+
+    -- A bar (on a track, in Blizzard's look) that only shows when there's more than fits; over the
+    -- fades and the rows' stripes.
+    self.thumbTrack = over:CreateTexture(nil, "OVERLAY", nil, 1)
+    self.thumbTrack:Hide()
+    self.thumbInset = 2
+    self.thumb = over:CreateTexture(nil, "OVERLAY", nil, 2)
+    self.thumb:SetColorTexture(1, 1, 1, 0.25)
+    self.thumb:SetWidth(2)
     self.fadeTop = over:CreateTexture(nil, "OVERLAY")
     self.fadeTop:SetPoint("TOPLEFT")
     self.fadeTop:SetPoint("TOPRIGHT")
@@ -550,10 +585,18 @@ function Panel:Create()
     frame:SetScript("OnEvent", function(_, event, unit) Panel:OnEvent(event, unit) end)
 end
 
--- The fades in the look's background colour: solid at the edge, clear toward the middle.
+-- The look's scroll bar, and the fades in its background colour: solid at the edge, clear toward the middle.
 -- 12.x's SetGradient takes colour objects; VERTICAL runs from the bottom (first) to the top.
 function Panel:PaintFades(look)
     if self.fadeLook == look then return end
+    self.thumb:SetColorTexture(unpack(look.thumb))
+    self.thumb:SetWidth(look.thumbWidth)
+    self.thumbTrack:SetColorTexture(unpack(look.thumbTrack or look.thumb))
+    self.thumbTrack:SetWidth(look.thumbWidth)
+    self.thumbInset = look.thumbInset
+    self.thumbTrack:ClearAllPoints()
+    self.thumbTrack:SetPoint("TOPRIGHT", self.scroll, "TOPRIGHT", -look.thumbInset, 0)
+    self.thumbTrack:SetPoint("BOTTOMRIGHT", self.scroll, "BOTTOMRIGHT", -look.thumbInset, 0)
     local fade = look.fade
     local solid, clear = CreateColor(fade[1], fade[2], fade[3], fade[4]), CreateColor(fade[1], fade[2], fade[3], 0)
     for _, texture in ipairs({ self.fadeTop, self.fadeBottom }) do texture:SetColorTexture(1, 1, 1, 1) end
@@ -565,6 +608,7 @@ end
 function Panel:PlaceThumb()
     local scroll, thumb = self.scroll, self.thumb
     local range = scroll:GetVerticalScrollRange()
+    self.thumbTrack:SetShown(range > 0.5 and self.fadeLook and self.fadeLook.thumbTrack ~= nil)
     if range <= 0.5 then
         thumb:Hide()
         scroll:SetVerticalScroll(0)
@@ -580,7 +624,7 @@ function Panel:PlaceThumb()
     local size = math.max(20, height * height / (height + range))
     local offset = (height - size) * (position / range)
     thumb:ClearAllPoints()
-    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -2, -offset)
+    thumb:SetPoint("TOPRIGHT", scroll, "TOPRIGHT", -self.thumbInset, -offset)
     thumb:SetHeight(size)
     thumb:Show()
 end
@@ -600,10 +644,10 @@ function Panel:LayTabs(context)
     local classR, classG, classB = FrogLib.Color.Class(class)
     if not classR then classR, classG, classB = 1, 0.82, 0 end
     local height = context.size + 14
-    -- Room for the row: tighter padding, then smaller text, until all the tabs fit.
+    -- Room for the row: tighter padding, then smaller text (down to 7), until all the tabs fit.
     local room = (frame:GetWidth() or 0) - 2 * (PAD - 4)
     local size, pad = context.size + look.sizes.tab, 14
-    for _ = 1, 8 do
+    for _ = 1, 20 do
         local total = 0
         for i, button in ipairs(self.tabs) do
             local tab = ns.Tabs[i]
@@ -612,7 +656,13 @@ function Panel:LayTabs(context)
             total = total + button.text:GetStringWidth() + pad
         end
         if room <= 0 or total <= room then break end
-        if pad > 6 then pad = pad - 4 else size = size - 1 end
+        if pad > 6 then
+            pad = pad - 4
+        elseif size > 7 then
+            size = size - 1
+        else
+            break
+        end
     end
     local x = PAD - 4
     for i, button in ipairs(self.tabs) do
@@ -660,11 +710,24 @@ function Panel:Header(context, y, key, title, colorKey)
     local height = look.headerAtlas and context.size + 14 or context.size + 10
     header:SetPoint("TOPLEFT", self.content, "TOPLEFT", PAD, y)
     header:SetSize(context.inner, height)
-    SetFont(header.title, context.fonts.bold, context.size + look.sizes.header)
+    local titleSize = context.size + look.sizes.header
+    local arrow, arrowSize = header.arrow, math.floor(titleSize + 2)
+    -- A long title on a narrow pane steps down a size or two (Blizzard's look centres it, the arrow before it).
+    local titleRoom = context.inner - (look.headerAtlas and 2 * arrowSize + 24 or arrowSize + 12)
+    -- The font before the text: a new font string has none, and the game won't take text without one.
+    SetFont(header.title, context.fonts.bold, titleSize)
     header.title:SetText(title)
+    header.title:SetWidth(0)
+    local width = Width(header.title)
+    for step = 1, 3 do
+        if not width or width <= titleRoom then break end
+        SetFont(header.title, context.fonts.bold, titleSize - step)
+        width = Width(header.title)
+    end
+    -- Still too long three sizes down: it ends in "...".
+    if width and width > titleRoom then header.title:SetWidth(math.max(20, titleRoom)) end
     header.folded = collapsed and true or false
     -- The arrow: pointing right while folded, down while open.
-    local arrow, arrowSize = header.arrow, math.floor(context.size + look.sizes.header + 2)
     arrow:SetSize(arrowSize, arrowSize)
     arrow:SetRotation(collapsed and 0 or -math.pi / 2)
     arrow:ClearAllPoints()
@@ -770,6 +833,16 @@ function LAYOUTS.tiles(self, block, y, context)
             frame.value:SetPoint("TOPLEFT", frame.caption, "BOTTOMLEFT", 0, -4)
             frame.value:SetPoint("RIGHT", frame, "RIGHT", -4, 0)
             frame.value:SetText(reading.text)
+            -- A number too wide for its tile (big text, a narrow pane) steps down in size rather than
+            -- ending in "...", down to the caption's size.
+            local size = numberSize
+            for _ = 1, 8 do
+                local full = frame.value.GetUnboundedStringWidth and frame.value:GetUnboundedStringWidth()
+                    or Width(frame.value)
+                if not full or FrogLib.issecret(full) or full <= width - 12 or size <= captionSize then break end
+                size = size - 1
+                SetFont(frame.value, context.fonts.number, size)
+            end
             if look.colourValues then
                 local r, g, b = SectionColor(tile.colorKey)
                 frame.value:SetTextColor(r, g, b, reading.stale and 0.45 or 1)
@@ -804,8 +877,31 @@ function Panel:FillCell(cell, reading, context, width, wide, r, g, b)
     else
         SetColor(cell.value, look.value, reading.stale and 0.45 or 1)
     end
-
+    -- Name and value never run into each other (big text, a narrow pane). In a whole row, a value that
+    -- doesn't fit beside the name goes on a line of its own under it; half a row keeps to one line, so
+    -- there the value is cut short at most and the name ends in "..." before it. A name that fits keeps
+    -- its own width, which the note beside it goes by.
+    cell.label:SetWidth(0)
+    cell.value:SetWidth(0)
+    cell.value:ClearAllPoints()
     local height = rowHeight
+    local valueWidth, labelWidth = Width(cell.value), Width(cell.label)
+    if not (valueWidth and labelWidth) then
+        cell.value:SetPoint("TOPRIGHT", 0, 0)
+    elseif wide and labelWidth + 6 + valueWidth > width then
+        cell.value:SetPoint("TOPRIGHT", 0, -rowHeight)
+        cell.value:SetWidth(width)
+        height = 2 * rowHeight
+        if labelWidth > width then cell.label:SetWidth(width) end
+    else
+        cell.value:SetPoint("TOPRIGHT", 0, 0)
+        if not wide and valueWidth > width - 16 then
+            valueWidth = width - 16
+            cell.value:SetWidth(valueWidth)
+        end
+        if labelWidth > width - valueWidth - 6 then cell.label:SetWidth(math.max(10, width - valueWidth - 6)) end
+    end
+
     cell.barBg:Hide()
     cell.barFill:Hide()
     if wide and type(reading.bar) == "number" then
@@ -837,8 +933,8 @@ function Panel:FillCell(cell, reading, context, width, wide, r, g, b)
     note:Show()
     note:SetWordWrap(false)
     note:SetWidth(0)
-    local room = width - cell.label:GetStringWidth() - cell.value:GetStringWidth() - 20
-    if height == rowHeight and note:GetStringWidth() <= room then
+    local room = width - (Width(cell.label) or width) - (Width(cell.value) or 0) - 20
+    if height == rowHeight and (Width(note) or width) <= room then
         note:SetJustifyV("MIDDLE")
         note:SetHeight(rowHeight)
         note:SetPoint("TOPLEFT", cell.label, "TOPRIGHT", 6, 0)
@@ -1001,6 +1097,7 @@ function LAYOUTS.bars(self, block, y, context)
             SetFont(frame.right, context.fonts.bold, textSize)
             frame.label:SetText(row.label)
             frame.right:SetText(row.right or "")
+            KeepApart(frame.label, frame.right, context.inner)
             SetColor(frame.label, look.label)
             SetColor(frame.right, look.text, stale and 0.45 or 1)
             frame.label:Show()
@@ -1119,6 +1216,7 @@ function LAYOUTS.worth(self, block, y, context)
         if not parts then
             parts = { stat = Text(card), head = Text(card), track = card:CreateTexture(nil, "ARTWORK"),
                 fill = card:CreateTexture(nil, "ARTWORK", nil, 1), detail = Text(card) }
+            parts.stat:SetJustifyH("LEFT")
             card.rows[i] = parts
         end
         SetFont(parts.stat, context.fonts.bold, textSize)
@@ -1131,6 +1229,7 @@ function LAYOUTS.worth(self, block, y, context)
         parts.head:ClearAllPoints()
         parts.head:SetPoint("TOPRIGHT", -10, -down)
         parts.head:SetText(row.headline)
+        KeepApart(parts.stat, parts.head, inner)
         local r, g, b = SectionColor(row.colorKey)
         parts.head:SetTextColor(r, g, b, stale and 0.45 or 1)
         down = down + textSize + 4
@@ -1355,6 +1454,7 @@ function LAYOUTS.graph(self, block, y, context)
         end
         graph.right:SetText(one.format(first) .. "  >  " .. one.format(last) .. change)
         graph.right:SetTextColor(r, g, b)
+        KeepApart(graph.label, graph.right, context.inner)
         local top = textSize + 4
         graph.box:ClearAllPoints()
         graph.box:SetPoint("TOPLEFT", 0, -top)
@@ -1412,9 +1512,11 @@ function LAYOUTS.role(self, block, y, context)
     local gold = { SectionColor("Insights") }
     local x, pixel = 0, context.pixel
     for i = #roles + 1, #bar.buttons do bar.buttons[i]:Hide() end
-    -- Five choices may not fit a narrow panel: tighter padding, then smaller text, until they do.
+    -- Five choices may not fit beside "Show as": tighter padding, then a size smaller; failing that the
+    -- label goes, and the text gets smaller (down to 7) until they fit on their own.
     local textSize, pad = size - 1, 18
-    for _ = 1, 6 do
+    local room = context.inner - (Width(bar.label) or 0) - 12
+    for _ = 1, 20 do
         local total = 2 * pixel
         for i = 1, #roles do
             local button = bar.buttons[i]
@@ -1422,8 +1524,18 @@ function LAYOUTS.role(self, block, y, context)
             button.text:SetText(ROLE_NAMES[roles[i]])
             total = total + button.text:GetStringWidth() + pad
         end
-        if total <= context.inner then break end
-        if pad > 8 then pad = pad - 5 else textSize = textSize - 1 end
+        if total <= room then break end
+        if pad > 8 then
+            pad = pad - 5
+        elseif textSize > size - 2 then
+            textSize = textSize - 1
+        elseif room < context.inner then
+            room = context.inner
+        elseif textSize > 7 then
+            textSize = textSize - 1
+        else
+            break
+        end
     end
     for i = #roles, 1, -1 do
         local button = bar.buttons[i]
@@ -1449,9 +1561,11 @@ end
 ------------------------------------------------------------------------------
 
 function Panel:Layout()
+    if self.mode == "replace" then self:ShowListParts(FrogLib.Util.GamepadUI()) end
     local db, content = ns.db, self.content
     local theme = ns.Theme()
     local look = LOOKS[theme]
+    outline = look.shadow and "SHADOW" or ""
     local size = db.size
     local context = {
         look = look, fonts = ns.Fonts(theme), size = size, pixel = OnePixel(content),
@@ -1491,7 +1605,11 @@ function Panel:Layout()
     end
     for _, block in ipairs(blocks) do
         local ok, below = pcall(LAYOUTS[block.kind], self, block, y, context)
-        if ok and type(below) == "number" then y = below end
+        if ok and type(below) == "number" then
+            y = below
+        elseif not ok then
+            self:Report(below)
+        end
     end
     for kind, pool in pairs(self.pools) do
         for i = (self.used[kind] or 0) + 1, #pool do pool[i]:Hide() end
@@ -1501,6 +1619,17 @@ function Panel:Layout()
     self.scroll:UpdateScrollChildRect()
     self:PlaceThumb()
     self:UpdateTicker()
+end
+
+-- A block that failed is left out so the rest still shows; its error goes to the game's error handler (BugSack
+-- and the like), once a session each, so it gets seen and reported instead of the block quietly missing.
+function Panel:Report(err)
+    self.reported = self.reported or {}
+    local message = tostring(err)
+    if self.reported[message] then return end
+    self.reported[message] = true
+    local handler = geterrorhandler and geterrorhandler()
+    if handler then pcall(handler, message) end
 end
 
 -- The Gear tab's countdowns (weapon buffs, ammo) and "4m ago" times: redrawn each second while
@@ -1573,23 +1702,43 @@ end
 
 local function StatsList() return _G.CharacterStatsPaneScrollBox end
 
--- The list's rows and scroll bar take the mouse even see-through, and when the character window raises
--- itself the game can bring the panel's level down to theirs, so the rows won the tabs. Hidden with mouse
--- and keyboard; left alone under the gamepad interface, where the pad moves through those rows (their
--- tooltips are the stats it can reach) and can't use the panel's tabs anyway.
-local function ShowListPart(part, shown)
-    if part and part:IsShown() ~= shown and not (InCombatLockdown() and part:IsProtected()) then
-        part:SetShown(shown)
+-- Everything else in the list is as see-through as the list but still takes the mouse wherever the panel
+-- doesn't: Blizzard's rows and scroll bar (when the character window raises itself the game can bring the
+-- panel's level down to theirs, so they won the tabs) and other addons' frames in it (a stats list of their
+-- own, EllesmereUI's item level). Hidden with mouse and keyboard; left alone under the gamepad interface,
+-- where the pad moves through Blizzard's rows (their tooltips are the stats it can reach) and can't use the
+-- panel's tabs anyway. A frame that ignores the list's alpha is meant to be seen there, so it stays.
+Panel.hidden = {}
+
+local function Locked(part) return InCombatLockdown() and part:IsProtected() end
+
+local function HideParts(...)
+    for i = 1, select("#", ...) do
+        local part = select(i, ...)
+        if part ~= Panel.frame and part:IsShown() and not part:IsIgnoringParentAlpha() and not Locked(part) then
+            part:Hide()
+            Panel.hidden[part] = true
+        end
     end
 end
 
--- Hides them, or brings back only what StatSheet hid (the audit reads them too, Audit.lua).
+-- Hides them, or brings back only what StatSheet hid and is still in the list (an addon may have moved
+-- its frame elsewhere since). Run on each layout too: another addon may build or show its frames there
+-- after the window opens. Not while the audit reads Blizzard's rows (Audit.lua).
 function Panel:ShowListParts(shown)
     local box = StatsList()
-    if not box or (shown and not self.listHidden) then return end
-    ShowListPart(box.ScrollBox, shown)
-    ShowListPart(box.ScrollBar, shown)
-    self.listHidden = not shown
+    if not box then return end
+    if not shown then
+        if self.auditing then return end
+        HideParts(box:GetChildren())
+        return
+    end
+    for part in pairs(self.hidden) do
+        if not Locked(part) then
+            if part:GetParent() == box then part:Show() end
+            self.hidden[part] = nil
+        end
+    end
 end
 
 -- The list stays where it is (it decides when the stats tab is showing) but draws nothing.
